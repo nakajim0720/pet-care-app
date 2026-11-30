@@ -1,0 +1,17 @@
+@import "tailwindcss";
+
+@layer base {
+  html,
+  body {
+    min-height: 100dvh;
+    font-family: -apple-system, BlinkMacSystemFont, "Hiragino Sans", "Hiragino Kaku Gothic ProN", "Yu Gothic", Meiryo, sans-serif;
+    -webkit-tap-highlight-color: transparent;
+  }
+
+  /* iOS Safari 自動ズーム防止のため全入力欄を 16px 以上に固定 */
+  input,
+  select,
+  textarea {
+    font-size: 16px !important;
+  }
+}
