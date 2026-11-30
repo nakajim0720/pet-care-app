@@ -1,5 +1,6 @@
 import { useState, type FC } from 'react';
 import {
+  Calculator,
   Check,
   Cookie,
   Edit3,
@@ -21,6 +22,7 @@ interface MealQuickActionProps {
   summary: FeedingCalculationResult;
   treats: PetFood[];
   todayMeals: PetMeal[];
+  onGoToFood: () => void;
   onRecordMeal: (params: {
     mealType: MealType;
     foodName: string;
@@ -42,10 +44,11 @@ export const MealQuickAction: FC<MealQuickActionProps> = ({
   summary,
   treats,
   todayMeals,
+  onGoToFood,
   onRecordMeal,
   onDeleteMeal,
 }) => {
-  const [submittingType, setSubmittingType] = useState<MealType | null>(null);
+  const [submittingKey, setSubmittingKey] = useState<string | null>(null);
 
   // 主食のカスタムグラム数入力モーダル用状態
   const [customMealSlot, setCustomMealSlot] = useState<MealType | null>(null);
@@ -71,9 +74,12 @@ export const MealQuickAction: FC<MealQuickActionProps> = ({
     return todayMeals.find((m) => m.mealType === slot);
   };
 
-  // 1. 目安量をそのままワンタップ記録
-  const handleTapRecommendedMeal = async (slot: MealType): Promise<void> => {
-    if (!hasFoods || submittingType !== null) {
+  // 1. 「いつもの量」または「目安量」で即記録する共通ハンドラ
+  const handleTapPresetMeal = async (
+    slot: MealType,
+    presetKind: 'usual' | 'recommended'
+  ): Promise<void> => {
+    if (!hasFoods || submittingKey !== null) {
       return;
     }
     const existing = findSlotRecord(slot);
@@ -86,14 +92,19 @@ export const MealQuickAction: FC<MealQuickActionProps> = ({
       }
     }
 
-    setSubmittingType(slot);
+    const key = `${slot}_${presetKind}`;
+    setSubmittingKey(key);
     try {
       let totalGrams = 0;
       let totalKcal = 0;
       const nameParts: string[] = [];
 
       for (const alloc of summary.allocations) {
-        const g = alloc.nextMealGrams;
+        const g =
+          presetKind === 'usual' ? alloc.usualMealGrams : alloc.nextMealGrams;
+        if (g <= 0) {
+          continue;
+        }
         const k = calculateFoodKcal(alloc.food, g);
         totalGrams += g;
         totalKcal += k;
@@ -104,6 +115,10 @@ export const MealQuickAction: FC<MealQuickActionProps> = ({
         );
       }
 
+      if (totalGrams <= 0) {
+        return;
+      }
+
       await onRecordMeal({
         mealType: slot,
         foodName: nameParts.join(' + '),
@@ -111,18 +126,18 @@ export const MealQuickAction: FC<MealQuickActionProps> = ({
         kcal: Math.round(totalKcal * 10) / 10,
       });
     } finally {
-      setSubmittingType(null);
+      setSubmittingKey(null);
     }
   };
 
-  // 2. 実際にあげた量を手入力するモーダルを開く
+  // 2. 実際にあげた量を手入力するモーダルを開く（初期値は「いつもの量」）
   const openCustomMealModal = (slot: MealType): void => {
     if (!hasFoods) {
       return;
     }
     const initialMap: Record<string, string> = {};
     for (const alloc of summary.allocations) {
-      initialMap[alloc.food.id] = alloc.nextMealGrams.toFixed(1);
+      initialMap[alloc.food.id] = alloc.usualMealGrams.toFixed(1);
     }
     setCustomGramsMap(initialMap);
     setCustomMealSlot(slot);
@@ -161,7 +176,7 @@ export const MealQuickAction: FC<MealQuickActionProps> = ({
 
   const handleSubmitCustomMeal = async (e: React.FormEvent): Promise<void> => {
     e.preventDefault();
-    if (!customMealSlot || submittingType !== null) {
+    if (!customMealSlot || submittingKey !== null) {
       return;
     }
     const { totalGrams, totalKcal, foodSummaryName } =
@@ -170,7 +185,7 @@ export const MealQuickAction: FC<MealQuickActionProps> = ({
       return;
     }
 
-    setSubmittingType(customMealSlot);
+    setSubmittingKey(`${customMealSlot}_custom`);
     try {
       await onRecordMeal({
         mealType: customMealSlot,
@@ -180,7 +195,7 @@ export const MealQuickAction: FC<MealQuickActionProps> = ({
       });
       setCustomMealSlot(null);
     } finally {
-      setSubmittingType(null);
+      setSubmittingKey(null);
     }
   };
 
@@ -212,7 +227,7 @@ export const MealQuickAction: FC<MealQuickActionProps> = ({
     if (kcal <= 0) {
       return;
     }
-    setSubmittingType('treat');
+    setSubmittingKey('treat');
     try {
       await onRecordMeal({
         mealType: 'treat',
@@ -224,7 +239,7 @@ export const MealQuickAction: FC<MealQuickActionProps> = ({
       setCustomTreatName('');
       setTreatDirectKcal('');
     } finally {
-      setSubmittingType(null);
+      setSubmittingKey(null);
     }
   };
 
@@ -234,11 +249,22 @@ export const MealQuickAction: FC<MealQuickActionProps> = ({
     <section className="space-y-4">
       {/* 二重給餌防止ステータスバー */}
       <div className="rounded-2xl border border-slate-200 bg-white p-4 shadow-xs">
-        <div className="flex items-center gap-2">
-          <Utensils className="h-5 w-5 text-emerald-600" />
-          <h2 className="text-base font-bold text-slate-900">
-            本日のごはん状況（二重あげ防止）
-          </h2>
+        <div className="flex items-center justify-between gap-2">
+          <div className="flex items-center gap-2">
+            <Utensils className="h-5 w-5 text-emerald-600" />
+            <h2 className="text-base font-bold text-slate-900">
+              本日のごはん状況（二重あげ防止）
+            </h2>
+          </div>
+          {hasFoods && (
+            <button
+              type="button"
+              onClick={onGoToFood}
+              className="text-xs font-bold text-emerald-700 underline"
+            >
+              いつもの量を設定
+            </button>
+          )}
         </div>
 
         <div className="mt-3 grid grid-cols-1 gap-2 sm:grid-cols-2">
@@ -268,48 +294,89 @@ export const MealQuickAction: FC<MealQuickActionProps> = ({
           })}
         </div>
 
-        {/* ワンタップ記録ボタン群 ＋ 量を指定して記録ボタン */}
-        <div className="mt-4 space-y-3">
+        {/* 食事スロットごとの3択（いつもの量 / 目安量 / 量入力） */}
+        <div className="mt-4 space-y-3.5">
           {mainSlots.map((slot) => {
             const record = findSlotRecord(slot);
             const isDone = Boolean(record);
             return (
-              <div key={slot} className="flex items-stretch gap-2">
+              <div
+                key={slot}
+                className={`rounded-xl border p-3 ${
+                  isDone
+                    ? 'border-emerald-200 bg-emerald-50/40'
+                    : 'border-slate-200 bg-slate-50/70'
+                }`}
+              >
+                <div className="mb-2 flex items-center justify-between">
+                  <span className="flex items-center gap-1.5 text-sm font-extrabold text-slate-900">
+                    {isDone && (
+                      <Check className="h-4 w-4 text-emerald-600" />
+                    )}
+                    {MEAL_LABELS[slot]}を記録する
+                  </span>
+                  {!summary.hasCustomUsualGrams && hasFoods && (
+                    <span className="text-[11px] font-semibold text-slate-500">
+                      ※「フード登録」でいつもの固定量を設定可
+                    </span>
+                  )}
+                </div>
+
+                {/* 1. メインボタン：いつもの量（固定設定量） */}
                 <button
                   type="button"
-                  disabled={!hasFoods || submittingType !== null}
+                  disabled={!hasFoods || submittingKey !== null}
                   onClick={() => {
-                    void handleTapRecommendedMeal(slot);
+                    void handleTapPresetMeal(slot, 'usual');
                   }}
-                  className={`flex min-h-14 flex-1 items-center justify-between rounded-xl px-4 py-3 text-left font-bold shadow-xs transition active:scale-99 disabled:opacity-50 ${
+                  className={`flex min-h-13 w-full items-center justify-between rounded-xl px-4 py-2.5 text-left font-bold shadow-xs transition active:scale-99 disabled:opacity-50 ${
                     isDone
-                      ? 'border border-emerald-300 bg-emerald-50 text-emerald-800'
+                      ? 'border border-emerald-400 bg-white text-emerald-800'
                       : 'bg-emerald-600 text-white hover:bg-emerald-700'
                   }`}
                 >
                   <span className="flex items-center gap-2 text-base">
-                    {isDone ? (
-                      <Check className="h-5 w-5 shrink-0 text-emerald-600" />
-                    ) : (
-                      <PlusCircle className="h-5 w-5 shrink-0" />
-                    )}
-                    <span>{MEAL_LABELS[slot]}（目安量）</span>
+                    <PlusCircle className="h-5 w-5 shrink-0" />
+                    <span>いつもの量であげた</span>
                   </span>
                   <span className="shrink-0 text-base">
-                    {hasFoods ? `${summary.nextMealTotalGrams.toFixed(1)} g` : '---'}
+                    {hasFoods
+                      ? `${summary.usualMealTotalGrams.toFixed(1)} g`
+                      : '---'}
                   </span>
                 </button>
 
-                <button
-                  type="button"
-                  disabled={!hasFoods || submittingType !== null}
-                  onClick={() => openCustomMealModal(slot)}
-                  aria-label={`${MEAL_LABELS[slot]}の量を入力して記録`}
-                  className="flex min-h-14 shrink-0 flex-col items-center justify-center rounded-xl border border-slate-300 bg-white px-3 text-xs font-bold text-slate-700 shadow-xs hover:bg-slate-50 active:scale-98 disabled:opacity-50"
-                >
-                  <Edit3 className="h-4 w-4 text-emerald-600" />
-                  <span className="mt-0.5">量入力</span>
-                </button>
+                {/* 2 & 3. サブボタン：目安量（計算値） と 量入力 */}
+                <div className="mt-2 grid grid-cols-2 gap-2">
+                  <button
+                    type="button"
+                    disabled={!hasFoods || submittingKey !== null}
+                    onClick={() => {
+                      void handleTapPresetMeal(slot, 'recommended');
+                    }}
+                    className="flex min-h-11 items-center justify-between rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs font-bold text-slate-700 shadow-2xs hover:bg-slate-50 active:scale-98 disabled:opacity-50"
+                  >
+                    <span className="flex items-center gap-1">
+                      <Calculator className="h-3.5 w-3.5 text-emerald-600" />
+                      <span>目安量</span>
+                    </span>
+                    <span className="font-extrabold text-slate-900">
+                      {hasFoods
+                        ? `${summary.nextMealTotalGrams.toFixed(1)}g`
+                        : '---'}
+                    </span>
+                  </button>
+
+                  <button
+                    type="button"
+                    disabled={!hasFoods || submittingKey !== null}
+                    onClick={() => openCustomMealModal(slot)}
+                    className="flex min-h-11 items-center justify-center gap-1.5 rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs font-bold text-slate-700 shadow-2xs hover:bg-slate-50 active:scale-98 disabled:opacity-50"
+                  >
+                    <Edit3 className="h-3.5 w-3.5 text-emerald-600" />
+                    <span>量入力して記録</span>
+                  </button>
+                </div>
               </div>
             );
           })}
@@ -401,7 +468,7 @@ export const MealQuickAction: FC<MealQuickActionProps> = ({
               {MEAL_LABELS[customMealSlot]}の実際にあげた量を記録
             </h3>
             <p className="mt-1 text-xs text-slate-500">
-              実際にお皿に入れたグラム数を入力してください（初期値は現在の目安量です）。
+              実際にお皿に入れたグラム数を入力してください（初期値は「いつもの量」です）。
             </p>
 
             <div className="mt-4 space-y-3">
@@ -423,7 +490,8 @@ export const MealQuickAction: FC<MealQuickActionProps> = ({
                         {alloc.food.name}
                       </label>
                       <span className="text-xs font-semibold text-slate-500">
-                        目安: {alloc.nextMealGrams.toFixed(1)} g
+                        いつも: {alloc.usualMealGrams.toFixed(1)}g ／ 目安:{' '}
+                        {alloc.nextMealGrams.toFixed(1)}g
                       </span>
                     </div>
                     <div className="mt-2 flex items-center gap-2">
@@ -471,7 +539,7 @@ export const MealQuickAction: FC<MealQuickActionProps> = ({
               <button
                 type="submit"
                 disabled={
-                  submittingType !== null || customTotals.totalGrams <= 0
+                  submittingKey !== null || customTotals.totalGrams <= 0
                 }
                 className="min-h-12 rounded-xl bg-emerald-600 font-bold text-white disabled:opacity-50"
               >
@@ -586,7 +654,7 @@ export const MealQuickAction: FC<MealQuickActionProps> = ({
               </button>
               <button
                 type="submit"
-                disabled={submittingType === 'treat' || computedTreatKcal() <= 0}
+                disabled={submittingKey === 'treat' || computedTreatKcal() <= 0}
                 className="min-h-12 rounded-xl bg-amber-600 font-bold text-white disabled:opacity-50"
               >
                 記録する

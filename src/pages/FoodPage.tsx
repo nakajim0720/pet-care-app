@@ -16,9 +16,10 @@ interface FoodPageProps {
   onUpdateBlendConfig: (
     foodId: string,
     config: {
-      blendMode: BlendMode;
+      blendMode?: BlendMode;
       blendRatio?: number;
       fixedDailyGrams?: number;
+      usualPerMealGrams?: number | null;
     }
   ) => Promise<void>;
   onDeleteFood: (foodId: string) => Promise<void>;

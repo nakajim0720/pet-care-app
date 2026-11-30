@@ -36,9 +36,10 @@ export interface PetFood {
   gramsPerCup: number | null;
   isPrimary: boolean;
   isSecondary?: boolean;
-  blendMode?: BlendMode; // 'ratio': 割合指定 / 'fixed_grams': 1日のグラム数固定
-  blendRatio: number; // 割合指定時の比率値
-  fixedDailyGrams?: number; // グラム固定時の1日量(g)
+  blendMode?: BlendMode;
+  blendRatio: number;
+  fixedDailyGrams?: number;
+  usualPerMealGrams?: number | null; // 普段1回あたりに与えている「いつもの量(g)」
   createdAtMs: number;
 }
 
@@ -66,11 +67,12 @@ export interface PetMeal {
 export interface FoodAllocationItem {
   food: PetFood;
   mode: BlendMode;
-  normalizedPercent: number; // 1日主食カロリーに占める実質割合(%)
+  normalizedPercent: number;
   dailyGrams: number;
   dailyCups: number | null;
   perMealGrams: number;
   nextMealGrams: number;
+  usualMealGrams: number; // 設定済みの「いつもの1回量(g)」
 }
 
 export interface FeedingCalculationResult {
@@ -89,6 +91,8 @@ export interface FeedingCalculationResult {
   perMealTotalGrams: number;
   remainingMealsCount: number;
   nextMealTotalGrams: number;
+  usualMealTotalGrams: number; // 1回あたりの「いつもの量」合計(g)
+  hasCustomUsualGrams: boolean; // 「いつもの量」が手動設定されているか
 }
 
 export const ACTIVITY_FACTOR_OPTIONS: ReadonlyArray<{

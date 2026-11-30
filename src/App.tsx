@@ -335,6 +335,7 @@ export const App: FC = () => {
       blendMode: 'ratio',
       blendRatio: 50,
       fixedDailyGrams: 30,
+      usualPerMealGrams: null,
       createdAtMs: Date.now(),
     });
   };
@@ -351,25 +352,31 @@ export const App: FC = () => {
       blendMode: target.blendMode ?? 'ratio',
       blendRatio: target.blendRatio > 0 ? target.blendRatio : 50,
       fixedDailyGrams: target.fixedDailyGrams ?? 30,
+      usualPerMealGrams: target.usualPerMealGrams ?? null,
     });
   };
 
   const handleUpdateBlendConfig = async (
     foodId: string,
     config: {
-      blendMode: BlendMode;
+      blendMode?: BlendMode;
       blendRatio?: number;
       fixedDailyGrams?: number;
+      usualPerMealGrams?: number | null;
     }
   ): Promise<void> => {
-    const payload: Record<string, string | number> = {
-      blendMode: config.blendMode,
-    };
+    const payload: Record<string, string | number | null> = {};
+    if (config.blendMode !== undefined) {
+      payload.blendMode = config.blendMode;
+    }
     if (config.blendRatio !== undefined) {
       payload.blendRatio = config.blendRatio;
     }
     if (config.fixedDailyGrams !== undefined) {
       payload.fixedDailyGrams = config.fixedDailyGrams;
+    }
+    if (config.usualPerMealGrams !== undefined) {
+      payload.usualPerMealGrams = config.usualPerMealGrams;
     }
     await updateDoc(doc(db, 'pet_foods', foodId), payload);
   };

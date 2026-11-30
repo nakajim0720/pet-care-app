@@ -50,16 +50,13 @@ export const calculateFeedingSummary = (params: {
   const isTreatOverLimit = todayTreatKcal > treatLimitKcal + 0.5;
   const treatOverKcal = Math.max(0, todayTreatKcal - treatLimitKcal);
 
-  // DERからおやつ分を差し引いた1日の主食許容カロリー
   const allowedDailyMainKcal = Math.max(0, derKcal - todayTreatKcal);
-  // さらに本日すでに食べた主食カロリーも差し引いた残り許容カロリー
   const remainingMainKcal = Math.max(0, allowedDailyMainKcal - todayMainKcal);
 
   const validFoods = activeMainFoods.filter((f) => getKcalPerGram(f) > 0);
   const mealsPerDay = profile.mealsPerDay;
   const remainingMealsCount = Math.max(1, mealsPerDay - completedMainMeals);
 
-  // 1. 「グラム固定指定」のフードの1日必要カロリーを先に集計
   let fixedDailyKcalTotal = 0;
   for (const food of validFoods) {
     const mode: BlendMode = food.blendMode ?? 'ratio';
@@ -69,7 +66,6 @@ export const calculateFeedingSummary = (params: {
     }
   }
 
-  // 2. 残りの許容カロリーを「割合指定」のフードで配分
   const variableDailyKcalPool = Math.max(
     0,
     allowedDailyMainKcal - fixedDailyKcalTotal
@@ -82,7 +78,6 @@ export const calculateFeedingSummary = (params: {
     0
   );
 
-  // 各フードの1日グラム数とカロリーを算出
   const rawEntries = validFoods.map((food) => {
     const mode: BlendMode = food.blendMode ?? 'ratio';
     const kcalPerGram = getKcalPerGram(food);
@@ -109,17 +104,31 @@ export const calculateFeedingSummary = (params: {
     (sum, e) => sum + e.dailyKcalRaw,
     0
   );
-  // 本日の残りカロリー比率（おやつや既食分を差し引いた後の残割合）
   const remainingScale =
     actualPlannedMainKcal > 0
       ? Math.min(1, remainingMainKcal / actualPlannedMainKcal)
       : 0;
+
+  let hasCustomUsualGrams = false;
 
   const allocations: FoodAllocationItem[] = rawEntries.map((entry) => {
     const { food, mode, dailyGramsRaw, dailyKcalRaw } = entry;
     const perMealGramsRaw = dailyGramsRaw / mealsPerDay;
     const nextMealGramsRaw =
       (dailyGramsRaw * remainingScale) / remainingMealsCount;
+
+    const hasUsual =
+      food.usualPerMealGrams !== undefined &&
+      food.usualPerMealGrams !== null &&
+      food.usualPerMealGrams >= 0;
+
+    if (hasUsual) {
+      hasCustomUsualGrams = true;
+    }
+
+    const usualMealGramsRaw = hasUsual
+      ? Number(food.usualPerMealGrams)
+      : perMealGramsRaw;
 
     const dailyCups =
       food.gramsPerCup && food.gramsPerCup > 0
@@ -139,6 +148,7 @@ export const calculateFeedingSummary = (params: {
       dailyCups,
       perMealGrams: Math.round(perMealGramsRaw * 10) / 10,
       nextMealGrams: Math.round(nextMealGramsRaw * 10) / 10,
+      usualMealGrams: Math.round(usualMealGramsRaw * 10) / 10,
     };
   });
 
@@ -148,6 +158,8 @@ export const calculateFeedingSummary = (params: {
     Math.round(allocations.reduce((s, a) => s + a.perMealGrams, 0) * 10) / 10;
   const nextMealTotalGrams =
     Math.round(allocations.reduce((s, a) => s + a.nextMealGrams, 0) * 10) / 10;
+  const usualMealTotalGrams =
+    Math.round(allocations.reduce((s, a) => s + a.usualMealGrams, 0) * 10) / 10;
 
   return {
     latestWeightKg: safeWeight,
@@ -165,5 +177,7 @@ export const calculateFeedingSummary = (params: {
     perMealTotalGrams,
     remainingMealsCount,
     nextMealTotalGrams,
+    usualMealTotalGrams,
+    hasCustomUsualGrams,
   };
 };

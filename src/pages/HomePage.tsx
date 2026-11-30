@@ -54,6 +54,7 @@ export const HomePage: FC<HomePageProps> = ({
         summary={summary}
         treats={treats}
         todayMeals={todayMeals}
+        onGoToFood={onGoToFood}
         onRecordMeal={onRecordMeal}
         onDeleteMeal={onDeleteMeal}
       />
