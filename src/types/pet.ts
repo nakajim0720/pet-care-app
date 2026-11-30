@@ -11,6 +11,7 @@ export type BlendMode = 'ratio' | 'fixed_grams';
 export interface PetMember {
   uid: string;
   displayName: string;
+  deviceLabel?: string; // 任意の端末メモ（例：iPhone、自宅PC）
   createdAtMs: number;
   lastAccessAtMs: number;
 }
@@ -39,7 +40,7 @@ export interface PetFood {
   blendMode?: BlendMode;
   blendRatio: number;
   fixedDailyGrams?: number;
-  usualPerMealGrams?: number | null; // 普段1回あたりに与えている「いつもの量(g)」
+  usualPerMealGrams?: number | null;
   createdAtMs: number;
 }
 
@@ -72,7 +73,7 @@ export interface FoodAllocationItem {
   dailyCups: number | null;
   perMealGrams: number;
   nextMealGrams: number;
-  usualMealGrams: number; // 設定済みの「いつもの1回量(g)」
+  usualMealGrams: number;
 }
 
 export interface FeedingCalculationResult {
@@ -91,8 +92,8 @@ export interface FeedingCalculationResult {
   perMealTotalGrams: number;
   remainingMealsCount: number;
   nextMealTotalGrams: number;
-  usualMealTotalGrams: number; // 1回あたりの「いつもの量」合計(g)
-  hasCustomUsualGrams: boolean; // 「いつもの量」が手動設定されているか
+  usualMealTotalGrams: number;
+  hasCustomUsualGrams: boolean;
 }
 
 export const ACTIVITY_FACTOR_OPTIONS: ReadonlyArray<{

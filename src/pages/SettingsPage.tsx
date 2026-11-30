@@ -10,6 +10,10 @@ interface SettingsPageProps {
   members: PetMember[];
   onSaveProfile: (updated: PetProfile) => Promise<void>;
   onRemoveMember: (uid: string) => Promise<void>;
+  onUpdateSelfMember: (params: {
+    displayName: string;
+    deviceLabel: string;
+  }) => Promise<void>;
   onUpdatePassphrase: (newPassphrase: string) => Promise<void>;
 }
 
@@ -19,6 +23,7 @@ export const SettingsPage: FC<SettingsPageProps> = ({
   members,
   onSaveProfile,
   onRemoveMember,
+  onUpdateSelfMember,
   onUpdatePassphrase,
 }) => {
   return (
@@ -28,6 +33,7 @@ export const SettingsPage: FC<SettingsPageProps> = ({
         currentUid={currentUid}
         members={members}
         onRemoveMember={onRemoveMember}
+        onUpdateSelfMember={onUpdateSelfMember}
         onUpdatePassphrase={onUpdatePassphrase}
       />
 

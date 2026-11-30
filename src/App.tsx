@@ -5,7 +5,6 @@ import {
   collection,
   deleteDoc,
   doc,
-  getCountFromServer,
   getDoc,
   onSnapshot,
   orderBy,
@@ -123,9 +122,14 @@ export const App: FC = () => {
       (snap) => {
         const list = snap.docs.map((d) => d.data() as PetMember);
         setMembers(list);
-        const selfStillExists = list.some((m) => m.uid === currentMember.uid);
-        if (!selfStillExists) {
+        const self = list.find((m) => m.uid === currentMember.uid);
+        if (!self) {
           setCurrentMember(null);
+        } else if (
+          self.displayName !== currentMember.displayName ||
+          self.deviceLabel !== currentMember.deviceLabel
+        ) {
+          setCurrentMember(self);
         }
       }
     );
@@ -178,7 +182,7 @@ export const App: FC = () => {
     };
   }, [currentMember]);
 
-  // 初回合言葉認証 & メンバー登録ハンドラ
+  // 初回合言葉認証 & メンバー登録ハンドラ（台数上限なし）
   const handleVerifyAndJoin = async (params: {
     passphrase: string;
     displayName: string;
@@ -212,20 +216,11 @@ export const App: FC = () => {
       }
     }
 
-    const countSnap = await getCountFromServer(collection(db, 'pet_members'));
-    const currentCount = countSnap.data().count;
-    const selfDoc = await getDoc(doc(db, 'pet_members', user.uid));
-
-    if (!selfDoc.exists() && currentCount >= 4) {
-      throw new Error(
-        '登録できる家族端末の上限（4名）に達しています。不要な端末を設定画面から解除してください。'
-      );
-    }
-
     const now = Date.now();
     const newMember: PetMember = {
       uid: user.uid,
       displayName: params.displayName,
+      deviceLabel: '',
       createdAtMs: now,
       lastAccessAtMs: now,
     };
@@ -399,6 +394,19 @@ export const App: FC = () => {
     await setDoc(doc(db, 'pet_profiles', 'main'), updated);
   };
 
+  const handleUpdateSelfMember = async (params: {
+    displayName: string;
+    deviceLabel: string;
+  }): Promise<void> => {
+    if (!currentMember) {
+      return;
+    }
+    await updateDoc(doc(db, 'pet_members', currentMember.uid), {
+      displayName: params.displayName,
+      deviceLabel: params.deviceLabel,
+    });
+  };
+
   const handleRemoveMember = async (uid: string): Promise<void> => {
     await deleteDoc(doc(db, 'pet_members', uid));
   };
@@ -473,6 +481,7 @@ export const App: FC = () => {
             members={members}
             onSaveProfile={handleSaveProfile}
             onRemoveMember={handleRemoveMember}
+            onUpdateSelfMember={handleUpdateSelfMember}
             onUpdatePassphrase={handleUpdatePassphrase}
           />
         )}
