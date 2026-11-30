@@ -82,7 +82,7 @@ export const AuthGatePage: FC<AuthGatePageProps> = ({ onVerifyAndJoin }) => {
               type="text"
               required
               maxLength={12}
-              placeholder="例：お父さん、お母さん、夏輝"
+              placeholder="例：たろう、はな"
               value={displayName}
               onChange={(e) => setDisplayName(e.target.value)}
               className="mt-1 w-full rounded-xl border border-slate-300 px-3.5 py-3.5 text-base"
