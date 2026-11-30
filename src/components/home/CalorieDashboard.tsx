@@ -89,7 +89,7 @@ export const CalorieDashboard: FC<CalorieDashboardProps> = ({
               </div>
             </div>
 
-            {/* 使用中フードごとの内訳（1種類でも複数ブレンドでも明確に表示） */}
+            {/* 使用中フードごとの内訳 */}
             <div className="mt-3 rounded-xl border border-emerald-200 bg-emerald-50/40 p-3.5">
               <div className="flex items-center justify-between">
                 <p className="text-xs font-bold text-slate-700">
@@ -102,7 +102,7 @@ export const CalorieDashboard: FC<CalorieDashboardProps> = ({
                   onClick={onGoToFood}
                   className="text-xs font-bold text-emerald-700 underline"
                 >
-                  フード・割合変更
+                  フード・量設定
                 </button>
               </div>
 
@@ -113,11 +113,17 @@ export const CalorieDashboard: FC<CalorieDashboardProps> = ({
                       <span className="truncate text-sm font-bold text-slate-900">
                         {item.food.name}
                       </span>
-                      {!isSingleFood && (
-                        <span className="shrink-0 rounded bg-emerald-600 px-2 py-0.5 text-xs font-bold text-white">
-                          {item.normalizedPercent}%
-                        </span>
-                      )}
+                      <span
+                        className={`shrink-0 rounded px-2 py-0.5 text-xs font-bold ${
+                          item.mode === 'fixed_grams'
+                            ? 'bg-sky-600 text-white'
+                            : 'bg-emerald-600 text-white'
+                        }`}
+                      >
+                        {item.mode === 'fixed_grams'
+                          ? `1日 ${item.dailyGrams.toFixed(1)}g 固定`
+                          : `${item.normalizedPercent}%`}
+                      </span>
                     </div>
                     <div className="mt-1 flex flex-wrap items-center justify-between gap-x-3 text-xs text-slate-700">
                       <span>

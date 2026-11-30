@@ -1,7 +1,7 @@
 import type { FC } from 'react';
 import { FoodForm } from '../components/food/FoodForm';
 import { FoodList } from '../components/food/FoodList';
-import type { FoodCategory, PetFood } from '../types/pet';
+import type { BlendMode, FoodCategory, PetFood } from '../types/pet';
 
 interface FoodPageProps {
   foods: PetFood[];
@@ -13,7 +13,14 @@ interface FoodPageProps {
     gramsPerCup: number | null;
   }) => Promise<void>;
   onToggleActiveMain: (foodId: string) => Promise<void>;
-  onChangeBlendRatio: (foodId: string, ratio: number) => Promise<void>;
+  onUpdateBlendConfig: (
+    foodId: string,
+    config: {
+      blendMode: BlendMode;
+      blendRatio?: number;
+      fixedDailyGrams?: number;
+    }
+  ) => Promise<void>;
   onDeleteFood: (foodId: string) => Promise<void>;
 }
 
@@ -21,7 +28,7 @@ export const FoodPage: FC<FoodPageProps> = ({
   foods,
   onAddFood,
   onToggleActiveMain,
-  onChangeBlendRatio,
+  onUpdateBlendConfig,
   onDeleteFood,
 }) => {
   return (
@@ -30,7 +37,7 @@ export const FoodPage: FC<FoodPageProps> = ({
       <FoodList
         foods={foods}
         onToggleActiveMain={onToggleActiveMain}
-        onChangeBlendRatio={onChangeBlendRatio}
+        onUpdateBlendConfig={onUpdateBlendConfig}
         onDeleteFood={onDeleteFood}
       />
     </div>

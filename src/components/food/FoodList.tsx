@@ -1,26 +1,36 @@
 import type { FC } from 'react';
 import { CheckCircle2, Trash2 } from 'lucide-react';
 import { getKcalPerGram } from '../../lib/calculator';
-import type { PetFood } from '../../types/pet';
+import type { BlendMode, PetFood } from '../../types/pet';
 
 interface FoodListProps {
   foods: PetFood[];
   onToggleActiveMain: (foodId: string) => Promise<void>;
-  onChangeBlendRatio: (foodId: string, ratio: number) => Promise<void>;
+  onUpdateBlendConfig: (
+    foodId: string,
+    config: {
+      blendMode: BlendMode;
+      blendRatio?: number;
+      fixedDailyGrams?: number;
+    }
+  ) => Promise<void>;
   onDeleteFood: (foodId: string) => Promise<void>;
 }
 
 export const FoodList: FC<FoodListProps> = ({
   foods,
   onToggleActiveMain,
-  onChangeBlendRatio,
+  onUpdateBlendConfig,
   onDeleteFood,
 }) => {
   const mainFoods = foods.filter((f) => f.category === 'main');
   const treatFoods = foods.filter((f) => f.category === 'treat');
 
   const activeMains = mainFoods.filter((f) => f.isPrimary);
-  const totalRatio = activeMains.reduce(
+  const ratioMains = activeMains.filter(
+    (f) => (f.blendMode ?? 'ratio') === 'ratio'
+  );
+  const totalRatio = ratioMains.reduce(
     (sum, f) => sum + (f.blendRatio > 0 ? f.blendRatio : 1),
     0
   );
@@ -38,7 +48,7 @@ export const FoodList: FC<FoodListProps> = ({
           </span>
         </div>
         <p className="mt-1 text-xs text-slate-500">
-          混ぜて使うフードをすべて「使用中」にし、それぞれの配合比率（例：70 と 30、または 50 : 30 : 20）を入力してください。
+          使用するフードを選び、「割合（%）」で自動計算するか、「1日グラム数（g）」を固定指定するかを選択できます。
         </p>
 
         {mainFoods.length === 0 ? (
@@ -48,8 +58,10 @@ export const FoodList: FC<FoodListProps> = ({
             {mainFoods.map((food) => {
               const perGram = Math.round(getKcalPerGram(food) * 100) / 100;
               const isActive = food.isPrimary;
+              const mode: BlendMode = food.blendMode ?? 'ratio';
+              const fixedGrams = food.fixedDailyGrams ?? 30;
               const sharePercent =
-                isActive && totalRatio > 0
+                isActive && mode === 'ratio' && totalRatio > 0
                   ? Math.round(
                       ((food.blendRatio > 0 ? food.blendRatio : 1) /
                         totalRatio) *
@@ -72,7 +84,9 @@ export const FoodList: FC<FoodListProps> = ({
                         {isActive && (
                           <span className="inline-flex items-center gap-1 rounded bg-emerald-600 px-2 py-0.5 text-xs font-bold text-white">
                             <CheckCircle2 className="h-3 w-3" />
-                            使用中（{sharePercent}%）
+                            {mode === 'fixed_grams'
+                              ? `使用中（1日 ${fixedGrams}g 固定）`
+                              : `使用中（割合 ${sharePercent}%）`}
                           </span>
                         )}
                         <span className="text-base font-bold text-slate-900">
@@ -103,7 +117,7 @@ export const FoodList: FC<FoodListProps> = ({
                     </button>
                   </div>
 
-                  <div className="mt-3 flex flex-wrap items-center justify-between gap-2">
+                  <div className="mt-3 space-y-2.5">
                     <button
                       type="button"
                       onClick={() => {
@@ -119,22 +133,97 @@ export const FoodList: FC<FoodListProps> = ({
                     </button>
 
                     {isActive && (
-                      <div className="flex items-center gap-1.5">
-                        <label className="text-xs font-bold text-slate-700">
-                          配合比率:
-                        </label>
-                        <input
-                          type="number"
-                          inputMode="numeric"
-                          min="1"
-                          max="100"
-                          value={food.blendRatio}
-                          onChange={(e) => {
-                            const val = Math.max(1, Number(e.target.value) || 1);
-                            void onChangeBlendRatio(food.id, val);
-                          }}
-                          className="w-20 rounded-lg border border-slate-300 bg-white px-2 py-1.5 text-center text-base font-bold text-slate-900"
-                        />
+                      <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-emerald-200 bg-white p-2.5">
+                        {/* % と グラム(g) の切り替えセグメント */}
+                        <div className="inline-flex rounded-lg bg-slate-100 p-1">
+                          <button
+                            type="button"
+                            onClick={() => {
+                              void onUpdateBlendConfig(food.id, {
+                                blendMode: 'ratio',
+                                blendRatio:
+                                  food.blendRatio > 0 ? food.blendRatio : 50,
+                              });
+                            }}
+                            className={`rounded-md px-3 py-1.5 text-xs font-bold transition ${
+                              mode === 'ratio'
+                                ? 'bg-emerald-600 text-white shadow-xs'
+                                : 'text-slate-600'
+                            }`}
+                          >
+                            割合（%）で指定
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              void onUpdateBlendConfig(food.id, {
+                                blendMode: 'fixed_grams',
+                                fixedDailyGrams: fixedGrams,
+                              });
+                            }}
+                            className={`rounded-md px-3 py-1.5 text-xs font-bold transition ${
+                              mode === 'fixed_grams'
+                                ? 'bg-emerald-600 text-white shadow-xs'
+                                : 'text-slate-600'
+                            }`}
+                          >
+                            1日グラム（g）指定
+                          </button>
+                        </div>
+
+                        {/* モードに応じた数値入力 */}
+                        {mode === 'ratio' ? (
+                          <div className="flex items-center gap-1.5">
+                            <input
+                              type="number"
+                              inputMode="numeric"
+                              min="1"
+                              max="100"
+                              value={food.blendRatio}
+                              onChange={(e) => {
+                                const val = Math.max(
+                                  1,
+                                  Number(e.target.value) || 1
+                                );
+                                void onUpdateBlendConfig(food.id, {
+                                  blendMode: 'ratio',
+                                  blendRatio: val,
+                                });
+                              }}
+                              className="w-20 rounded-lg border border-slate-300 bg-white px-2 py-1.5 text-center text-base font-bold text-slate-900"
+                            />
+                            <span className="text-xs font-bold text-slate-600">
+                              %（比率）
+                            </span>
+                          </div>
+                        ) : (
+                          <div className="flex items-center gap-1.5">
+                            <span className="text-xs font-bold text-slate-600">
+                              1日
+                            </span>
+                            <input
+                              type="number"
+                              inputMode="decimal"
+                              step="0.5"
+                              min="0.5"
+                              value={fixedGrams}
+                              onChange={(e) => {
+                                const val = Math.max(
+                                  0.5,
+                                  Number(e.target.value) || 0.5
+                                );
+                                void onUpdateBlendConfig(food.id, {
+                                  blendMode: 'fixed_grams',
+                                  fixedDailyGrams: val,
+                                });
+                              }}
+                              className="w-22 rounded-lg border border-slate-300 bg-white px-2 py-1.5 text-center text-base font-bold text-slate-900"
+                            />
+                            <span className="text-xs font-bold text-slate-600">
+                              g 固定
+                            </span>
+                          </div>
+                        )}
                       </div>
                     )}
                   </div>

@@ -6,6 +6,8 @@ export type MealType = 'morning' | 'noon' | 'evening' | 'treat';
 
 export type MealsPerDay = 2 | 3;
 
+export type BlendMode = 'ratio' | 'fixed_grams';
+
 export interface PetMember {
   uid: string;
   displayName: string;
@@ -34,7 +36,9 @@ export interface PetFood {
   gramsPerCup: number | null;
   isPrimary: boolean;
   isSecondary?: boolean;
-  blendRatio: number; // ブレンド時の比率（重み / %）
+  blendMode?: BlendMode; // 'ratio': 割合指定 / 'fixed_grams': 1日のグラム数固定
+  blendRatio: number; // 割合指定時の比率値
+  fixedDailyGrams?: number; // グラム固定時の1日量(g)
   createdAtMs: number;
 }
 
@@ -61,7 +65,8 @@ export interface PetMeal {
 
 export interface FoodAllocationItem {
   food: PetFood;
-  normalizedPercent: number; // 合計100%に正規化した割合
+  mode: BlendMode;
+  normalizedPercent: number; // 1日主食カロリーに占める実質割合(%)
   dailyGrams: number;
   dailyCups: number | null;
   perMealGrams: number;

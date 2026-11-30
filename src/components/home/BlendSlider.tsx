@@ -11,7 +11,9 @@ export const BlendSlider: FC<BlendSliderProps> = ({
   allocations,
   onChangeFoodRatio,
 }) => {
-  if (allocations.length < 2) {
+  const ratioItems = allocations.filter((a) => a.mode === 'ratio');
+
+  if (ratioItems.length < 2) {
     return null;
   }
 
@@ -20,17 +22,17 @@ export const BlendSlider: FC<BlendSliderProps> = ({
       <div className="flex items-center justify-between">
         <div className="flex items-center gap-1.5 text-sm font-bold text-slate-800">
           <SlidersHorizontal className="h-4 w-4 text-emerald-600" />
-          <span>ブレンド比率の調整（合計100%に自動計算）</span>
+          <span>割合（%）指定フードの比率調整</span>
         </div>
       </div>
 
       <div className="mt-3 space-y-3">
-        {allocations.map(({ food, normalizedPercent }) => (
+        {ratioItems.map(({ food, normalizedPercent }) => (
           <div key={food.id} className="rounded-xl bg-slate-50 p-3">
             <div className="flex items-center justify-between gap-2 text-xs font-bold">
               <span className="truncate text-slate-800">{food.name}</span>
               <span className="shrink-0 text-emerald-700">
-                比率値: {food.blendRatio}（実質 {normalizedPercent}%）
+                比率値: {food.blendRatio}（全体比 {normalizedPercent}%）
               </span>
             </div>
             <div className="mt-2 flex items-center gap-3">

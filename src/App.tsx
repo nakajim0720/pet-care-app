@@ -31,6 +31,7 @@ import { HomePage } from './pages/HomePage';
 import { SettingsPage } from './pages/SettingsPage';
 import { WeightPage } from './pages/WeightPage';
 import type {
+  BlendMode,
   FoodCategory,
   MealType,
   NavTab,
@@ -242,7 +243,7 @@ export const App: FC = () => {
     setCurrentMember(newMember);
   };
 
-  // 使用中の主食フード一覧（既存データの isSecondary も互換で拾う）
+  // 使用中の主食フード一覧
   const activeMainFoods = useMemo(
     () =>
       foods.filter(
@@ -331,7 +332,9 @@ export const App: FC = () => {
       gramsPerCup: params.gramsPerCup,
       isPrimary: params.category === 'main',
       isSecondary: false,
+      blendMode: 'ratio',
       blendRatio: 50,
+      fixedDailyGrams: 30,
       createdAtMs: Date.now(),
     });
   };
@@ -345,8 +348,30 @@ export const App: FC = () => {
     await updateDoc(doc(db, 'pet_foods', foodId), {
       isPrimary: nextActive,
       isSecondary: false,
+      blendMode: target.blendMode ?? 'ratio',
       blendRatio: target.blendRatio > 0 ? target.blendRatio : 50,
+      fixedDailyGrams: target.fixedDailyGrams ?? 30,
     });
+  };
+
+  const handleUpdateBlendConfig = async (
+    foodId: string,
+    config: {
+      blendMode: BlendMode;
+      blendRatio?: number;
+      fixedDailyGrams?: number;
+    }
+  ): Promise<void> => {
+    const payload: Record<string, string | number> = {
+      blendMode: config.blendMode,
+    };
+    if (config.blendRatio !== undefined) {
+      payload.blendRatio = config.blendRatio;
+    }
+    if (config.fixedDailyGrams !== undefined) {
+      payload.fixedDailyGrams = config.fixedDailyGrams;
+    }
+    await updateDoc(doc(db, 'pet_foods', foodId), payload);
   };
 
   const handleChangeFoodRatio = async (
@@ -354,6 +379,7 @@ export const App: FC = () => {
     newRatio: number
   ): Promise<void> => {
     await updateDoc(doc(db, 'pet_foods', foodId), {
+      blendMode: 'ratio',
       blendRatio: newRatio,
     });
   };
@@ -428,7 +454,7 @@ export const App: FC = () => {
             foods={foods}
             onAddFood={handleAddFood}
             onToggleActiveMain={handleToggleActiveMain}
-            onChangeBlendRatio={handleChangeFoodRatio}
+            onUpdateBlendConfig={handleUpdateBlendConfig}
             onDeleteFood={handleDeleteFood}
           />
         )}

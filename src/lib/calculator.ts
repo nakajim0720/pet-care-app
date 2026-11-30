@@ -1,4 +1,5 @@
 import type {
+  BlendMode,
   FeedingCalculationResult,
   FoodAllocationItem,
   PetFood,
@@ -55,32 +56,85 @@ export const calculateFeedingSummary = (params: {
   const remainingMainKcal = Math.max(0, allowedDailyMainKcal - todayMainKcal);
 
   const validFoods = activeMainFoods.filter((f) => getKcalPerGram(f) > 0);
-  const totalWeightRatio = validFoods.reduce(
+  const mealsPerDay = profile.mealsPerDay;
+  const remainingMealsCount = Math.max(1, mealsPerDay - completedMainMeals);
+
+  // 1. 「グラム固定指定」のフードの1日必要カロリーを先に集計
+  let fixedDailyKcalTotal = 0;
+  for (const food of validFoods) {
+    const mode: BlendMode = food.blendMode ?? 'ratio';
+    if (mode === 'fixed_grams') {
+      const fixedG = Math.max(0, food.fixedDailyGrams ?? 0);
+      fixedDailyKcalTotal += fixedG * getKcalPerGram(food);
+    }
+  }
+
+  // 2. 残りの許容カロリーを「割合指定」のフードで配分
+  const variableDailyKcalPool = Math.max(
+    0,
+    allowedDailyMainKcal - fixedDailyKcalTotal
+  );
+  const ratioFoods = validFoods.filter(
+    (f) => (f.blendMode ?? 'ratio') === 'ratio'
+  );
+  const totalWeightRatio = ratioFoods.reduce(
     (sum, f) => sum + (f.blendRatio > 0 ? f.blendRatio : 1),
     0
   );
 
-  const mealsPerDay = profile.mealsPerDay;
-  const remainingMealsCount = Math.max(1, mealsPerDay - completedMainMeals);
-
-  const allocations: FoodAllocationItem[] = validFoods.map((food) => {
-    const rawRatio = food.blendRatio > 0 ? food.blendRatio : 1;
-    const share = totalWeightRatio > 0 ? rawRatio / totalWeightRatio : 1;
+  // 各フードの1日グラム数とカロリーを算出
+  const rawEntries = validFoods.map((food) => {
+    const mode: BlendMode = food.blendMode ?? 'ratio';
     const kcalPerGram = getKcalPerGram(food);
 
-    const dailyGramsRaw = (allowedDailyMainKcal * share) / kcalPerGram;
+    let dailyGramsRaw = 0;
+    if (mode === 'fixed_grams') {
+      dailyGramsRaw = Math.max(0, food.fixedDailyGrams ?? 0);
+    } else {
+      const rawRatio = food.blendRatio > 0 ? food.blendRatio : 1;
+      const share = totalWeightRatio > 0 ? rawRatio / totalWeightRatio : 1;
+      dailyGramsRaw = (variableDailyKcalPool * share) / kcalPerGram;
+    }
+
+    const dailyKcalRaw = dailyGramsRaw * kcalPerGram;
+    return {
+      food,
+      mode,
+      dailyGramsRaw,
+      dailyKcalRaw,
+    };
+  });
+
+  const actualPlannedMainKcal = rawEntries.reduce(
+    (sum, e) => sum + e.dailyKcalRaw,
+    0
+  );
+  // 本日の残りカロリー比率（おやつや既食分を差し引いた後の残割合）
+  const remainingScale =
+    actualPlannedMainKcal > 0
+      ? Math.min(1, remainingMainKcal / actualPlannedMainKcal)
+      : 0;
+
+  const allocations: FoodAllocationItem[] = rawEntries.map((entry) => {
+    const { food, mode, dailyGramsRaw, dailyKcalRaw } = entry;
     const perMealGramsRaw = dailyGramsRaw / mealsPerDay;
     const nextMealGramsRaw =
-      (remainingMainKcal * share) / kcalPerGram / remainingMealsCount;
+      (dailyGramsRaw * remainingScale) / remainingMealsCount;
 
     const dailyCups =
       food.gramsPerCup && food.gramsPerCup > 0
         ? Math.round((dailyGramsRaw / food.gramsPerCup) * 10) / 10
         : null;
 
+    const normalizedPercent =
+      actualPlannedMainKcal > 0
+        ? Math.round((dailyKcalRaw / actualPlannedMainKcal) * 1000) / 10
+        : 0;
+
     return {
       food,
-      normalizedPercent: Math.round(share * 1000) / 10,
+      mode,
+      normalizedPercent,
       dailyGrams: Math.round(dailyGramsRaw * 10) / 10,
       dailyCups,
       perMealGrams: Math.round(perMealGramsRaw * 10) / 10,
