@@ -12,16 +12,16 @@ interface FoodPageProps {
     baseKcal: number;
     gramsPerCup: number | null;
   }) => Promise<void>;
-  onSetPrimary: (foodId: string) => Promise<void>;
-  onToggleSecondary: (foodId: string) => Promise<void>;
+  onToggleActiveMain: (foodId: string) => Promise<void>;
+  onChangeBlendRatio: (foodId: string, ratio: number) => Promise<void>;
   onDeleteFood: (foodId: string) => Promise<void>;
 }
 
 export const FoodPage: FC<FoodPageProps> = ({
   foods,
   onAddFood,
-  onSetPrimary,
-  onToggleSecondary,
+  onToggleActiveMain,
+  onChangeBlendRatio,
   onDeleteFood,
 }) => {
   return (
@@ -29,8 +29,8 @@ export const FoodPage: FC<FoodPageProps> = ({
       <FoodForm onAddFood={onAddFood} />
       <FoodList
         foods={foods}
-        onSetPrimary={onSetPrimary}
-        onToggleSecondary={onToggleSecondary}
+        onToggleActiveMain={onToggleActiveMain}
+        onChangeBlendRatio={onChangeBlendRatio}
         onDeleteFood={onDeleteFood}
       />
     </div>

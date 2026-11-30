@@ -1,5 +1,6 @@
 import type {
   FeedingCalculationResult,
+  FoodAllocationItem,
   PetFood,
   PetMeal,
   PetProfile,
@@ -20,12 +21,10 @@ export const calculateFoodKcal = (food: PetFood, grams: number): number => {
 export const calculateFeedingSummary = (params: {
   latestWeightKg: number;
   profile: PetProfile;
-  primaryFood: PetFood | null;
-  secondaryFood: PetFood | null;
+  activeMainFoods: PetFood[];
   todayMeals: PetMeal[];
 }): FeedingCalculationResult => {
-  const { latestWeightKg, profile, primaryFood, secondaryFood, todayMeals } =
-    params;
+  const { latestWeightKg, profile, activeMainFoods, todayMeals } = params;
 
   const safeWeight = latestWeightKg > 0 ? latestWeightKg : 3.0;
   const rerKcal = 70 * Math.pow(safeWeight, 0.75);
@@ -55,74 +54,46 @@ export const calculateFeedingSummary = (params: {
   // さらに本日すでに食べた主食カロリーも差し引いた残り許容カロリー
   const remainingMainKcal = Math.max(0, allowedDailyMainKcal - todayMainKcal);
 
-  const primaryKcalPerGram = getKcalPerGram(primaryFood);
-  const secondaryKcalPerGram = getKcalPerGram(secondaryFood);
-
-  const hasValidBlend =
-    primaryFood !== null &&
-    secondaryFood !== null &&
-    primaryKcalPerGram > 0 &&
-    secondaryKcalPerGram > 0 &&
-    primaryFood.blendRatio < 100;
-
-  const primaryRatio = hasValidBlend
-    ? Math.min(100, Math.max(10, primaryFood.blendRatio)) / 100
-    : 1;
-  const secondaryRatio = hasValidBlend ? 1 - primaryRatio : 0;
-
-  let dailyPrimaryGrams = 0;
-  let dailySecondaryGrams = 0;
-
-  if (primaryKcalPerGram > 0) {
-    dailyPrimaryGrams = (allowedDailyMainKcal * primaryRatio) / primaryKcalPerGram;
-  }
-  if (hasValidBlend && secondaryKcalPerGram > 0) {
-    dailySecondaryGrams =
-      (allowedDailyMainKcal * secondaryRatio) / secondaryKcalPerGram;
-  }
-
-  const dailyTotalGrams = dailyPrimaryGrams + dailySecondaryGrams;
-
-  const dailyPrimaryCups =
-    primaryFood && primaryFood.gramsPerCup && primaryFood.gramsPerCup > 0
-      ? Math.round((dailyPrimaryGrams / primaryFood.gramsPerCup) * 10) / 10
-      : null;
-
-  const dailySecondaryCups =
-    hasValidBlend &&
-    secondaryFood &&
-    secondaryFood.gramsPerCup &&
-    secondaryFood.gramsPerCup > 0
-      ? Math.round((dailySecondaryGrams / secondaryFood.gramsPerCup) * 10) / 10
-      : null;
+  const validFoods = activeMainFoods.filter((f) => getKcalPerGram(f) > 0);
+  const totalWeightRatio = validFoods.reduce(
+    (sum, f) => sum + (f.blendRatio > 0 ? f.blendRatio : 1),
+    0
+  );
 
   const mealsPerDay = profile.mealsPerDay;
-  const perMealPrimaryGrams = dailyPrimaryGrams / mealsPerDay;
-  const perMealSecondaryGrams = dailySecondaryGrams / mealsPerDay;
-  const perMealTotalGrams = dailyTotalGrams / mealsPerDay;
-
   const remainingMealsCount = Math.max(1, mealsPerDay - completedMainMeals);
 
-  let nextMealPrimaryGrams = 0;
-  let nextMealSecondaryGrams = 0;
+  const allocations: FoodAllocationItem[] = validFoods.map((food) => {
+    const rawRatio = food.blendRatio > 0 ? food.blendRatio : 1;
+    const share = totalWeightRatio > 0 ? rawRatio / totalWeightRatio : 1;
+    const kcalPerGram = getKcalPerGram(food);
 
-  if (primaryKcalPerGram > 0) {
-    nextMealPrimaryGrams =
-      (remainingMainKcal * primaryRatio) /
-      primaryKcalPerGram /
-      remainingMealsCount;
-  }
-  if (hasValidBlend && secondaryKcalPerGram > 0) {
-    nextMealSecondaryGrams =
-      (remainingMainKcal * secondaryRatio) /
-      secondaryKcalPerGram /
-      remainingMealsCount;
-  }
+    const dailyGramsRaw = (allowedDailyMainKcal * share) / kcalPerGram;
+    const perMealGramsRaw = dailyGramsRaw / mealsPerDay;
+    const nextMealGramsRaw =
+      (remainingMainKcal * share) / kcalPerGram / remainingMealsCount;
 
-  const nextMealTotalGrams = nextMealPrimaryGrams + nextMealSecondaryGrams;
+    const dailyCups =
+      food.gramsPerCup && food.gramsPerCup > 0
+        ? Math.round((dailyGramsRaw / food.gramsPerCup) * 10) / 10
+        : null;
 
-  const effectiveKcalPerGram =
-    dailyTotalGrams > 0 ? allowedDailyMainKcal / dailyTotalGrams : primaryKcalPerGram;
+    return {
+      food,
+      normalizedPercent: Math.round(share * 1000) / 10,
+      dailyGrams: Math.round(dailyGramsRaw * 10) / 10,
+      dailyCups,
+      perMealGrams: Math.round(perMealGramsRaw * 10) / 10,
+      nextMealGrams: Math.round(nextMealGramsRaw * 10) / 10,
+    };
+  });
+
+  const dailyTotalGrams =
+    Math.round(allocations.reduce((s, a) => s + a.dailyGrams, 0) * 10) / 10;
+  const perMealTotalGrams =
+    Math.round(allocations.reduce((s, a) => s + a.perMealGrams, 0) * 10) / 10;
+  const nextMealTotalGrams =
+    Math.round(allocations.reduce((s, a) => s + a.nextMealGrams, 0) * 10) / 10;
 
   return {
     latestWeightKg: safeWeight,
@@ -135,18 +106,10 @@ export const calculateFeedingSummary = (params: {
     isTreatOverLimit,
     treatOverKcal: Math.round(treatOverKcal),
     remainingMainKcal: Math.round(remainingMainKcal),
-    dailyPrimaryGrams: Math.round(dailyPrimaryGrams * 10) / 10,
-    dailySecondaryGrams: Math.round(dailySecondaryGrams * 10) / 10,
-    dailyTotalGrams: Math.round(dailyTotalGrams * 10) / 10,
-    dailyPrimaryCups,
-    dailySecondaryCups,
-    perMealPrimaryGrams: Math.round(perMealPrimaryGrams * 10) / 10,
-    perMealSecondaryGrams: Math.round(perMealSecondaryGrams * 10) / 10,
-    perMealTotalGrams: Math.round(perMealTotalGrams * 10) / 10,
+    allocations,
+    dailyTotalGrams,
+    perMealTotalGrams,
     remainingMealsCount,
-    nextMealPrimaryGrams: Math.round(nextMealPrimaryGrams * 10) / 10,
-    nextMealSecondaryGrams: Math.round(nextMealSecondaryGrams * 10) / 10,
-    nextMealTotalGrams: Math.round(nextMealTotalGrams * 10) / 10,
-    effectiveKcalPerGram: Math.round(effectiveKcalPerGram * 100) / 100,
+    nextMealTotalGrams,
   };
 };

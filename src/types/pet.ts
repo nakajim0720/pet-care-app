@@ -33,8 +33,8 @@ export interface PetFood {
   baseKcal: number;
   gramsPerCup: number | null;
   isPrimary: boolean;
-  isSecondary: boolean;
-  blendRatio: number;
+  isSecondary?: boolean;
+  blendRatio: number; // ブレンド時の比率（重み / %）
   createdAtMs: number;
 }
 
@@ -59,6 +59,15 @@ export interface PetMeal {
   createdAtMs: number;
 }
 
+export interface FoodAllocationItem {
+  food: PetFood;
+  normalizedPercent: number; // 合計100%に正規化した割合
+  dailyGrams: number;
+  dailyCups: number | null;
+  perMealGrams: number;
+  nextMealGrams: number;
+}
+
 export interface FeedingCalculationResult {
   latestWeightKg: number;
   rerKcal: number;
@@ -70,19 +79,11 @@ export interface FeedingCalculationResult {
   isTreatOverLimit: boolean;
   treatOverKcal: number;
   remainingMainKcal: number;
-  dailyPrimaryGrams: number;
-  dailySecondaryGrams: number;
+  allocations: FoodAllocationItem[];
   dailyTotalGrams: number;
-  dailyPrimaryCups: number | null;
-  dailySecondaryCups: number | null;
-  perMealPrimaryGrams: number;
-  perMealSecondaryGrams: number;
   perMealTotalGrams: number;
   remainingMealsCount: number;
-  nextMealPrimaryGrams: number;
-  nextMealSecondaryGrams: number;
   nextMealTotalGrams: number;
-  effectiveKcalPerGram: number;
 }
 
 export const ACTIVITY_FACTOR_OPTIONS: ReadonlyArray<{

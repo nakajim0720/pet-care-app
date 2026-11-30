@@ -13,7 +13,6 @@ import {
   setDoc,
   updateDoc,
   where,
-  writeBatch,
 } from 'firebase/firestore';
 import { BottomNav } from './components/layout/BottomNav';
 import { Header } from './components/layout/Header';
@@ -194,7 +193,6 @@ export const App: FC = () => {
     const secSnap = await getDoc(secRef);
 
     if (!secSnap.exists()) {
-      // デプロイ直後の初期セットアップ
       if (!INITIAL_PASSPHRASE) {
         throw new Error('初期合言葉（VITE_INITIAL_PASSPHRASE）が未設定です。');
       }
@@ -213,7 +211,6 @@ export const App: FC = () => {
       }
     }
 
-    // 最大4名上限チェック
     const countSnap = await getCountFromServer(collection(db, 'pet_members'));
     const currentCount = countSnap.data().count;
     const selfDoc = await getDoc(doc(db, 'pet_members', user.uid));
@@ -237,7 +234,6 @@ export const App: FC = () => {
       passphraseHash: inputHash,
     });
 
-    // 初回のみデフォルトプロフィールを作成
     const profileSnap = await getDoc(doc(db, 'pet_profiles', 'main'));
     if (!profileSnap.exists()) {
       await setDoc(doc(db, 'pet_profiles', 'main'), DEFAULT_PROFILE);
@@ -246,17 +242,12 @@ export const App: FC = () => {
     setCurrentMember(newMember);
   };
 
-  // 派生データ計算
-  const primaryFood = useMemo(
-    () => foods.find((f) => f.category === 'main' && f.isPrimary) ?? null,
-    [foods]
-  );
-
-  const secondaryFood = useMemo(
+  // 使用中の主食フード一覧（既存データの isSecondary も互換で拾う）
+  const activeMainFoods = useMemo(
     () =>
-      foods.find(
-        (f) => f.category === 'main' && f.isSecondary && !f.isPrimary
-      ) ?? null,
+      foods.filter(
+        (f) => f.category === 'main' && (f.isPrimary || Boolean(f.isSecondary))
+      ),
     [foods]
   );
 
@@ -272,11 +263,10 @@ export const App: FC = () => {
       calculateFeedingSummary({
         latestWeightKg,
         profile,
-        primaryFood,
-        secondaryFood,
+        activeMainFoods,
         todayMeals,
       }),
-    [latestWeightKg, profile, primaryFood, secondaryFood, todayMeals]
+    [latestWeightKg, profile, activeMainFoods, todayMeals]
   );
 
   // データ操作ハンドラ群
@@ -333,65 +323,38 @@ export const App: FC = () => {
     baseKcal: number;
     gramsPerCup: number | null;
   }): Promise<void> => {
-    const hasMainAlready = foods.some(
-      (f) => f.category === 'main' && f.isPrimary
-    );
     await addDoc(collection(db, 'pet_foods'), {
       category: params.category,
       name: params.name,
       baseGrams: params.baseGrams,
       baseKcal: params.baseKcal,
       gramsPerCup: params.gramsPerCup,
-      isPrimary: params.category === 'main' && !hasMainAlready,
+      isPrimary: params.category === 'main',
       isSecondary: false,
-      blendRatio: 100,
+      blendRatio: 50,
       createdAtMs: Date.now(),
     });
   };
 
-  const handleSetPrimaryFood = async (foodId: string): Promise<void> => {
-    const batch = writeBatch(db);
-    for (const f of foods) {
-      if (f.category === 'main') {
-        batch.update(doc(db, 'pet_foods', f.id), {
-          isPrimary: f.id === foodId,
-          isSecondary: f.id === foodId ? false : f.isSecondary,
-        });
-      }
-    }
-    await batch.commit();
-  };
-
-  const handleToggleSecondaryFood = async (foodId: string): Promise<void> => {
+  const handleToggleActiveMain = async (foodId: string): Promise<void> => {
     const target = foods.find((f) => f.id === foodId);
     if (!target) {
       return;
     }
-    const nextState = !target.isSecondary;
-    const batch = writeBatch(db);
-    for (const f of foods) {
-      if (f.category === 'main') {
-        if (f.id === foodId) {
-          batch.update(doc(db, 'pet_foods', f.id), { isSecondary: nextState });
-        } else if (nextState && f.isSecondary) {
-          batch.update(doc(db, 'pet_foods', f.id), { isSecondary: false });
-        }
-      }
-    }
-    if (primaryFood) {
-      batch.update(doc(db, 'pet_foods', primaryFood.id), {
-        blendRatio: nextState ? 70 : 100,
-      });
-    }
-    await batch.commit();
+    const nextActive = !(target.isPrimary || Boolean(target.isSecondary));
+    await updateDoc(doc(db, 'pet_foods', foodId), {
+      isPrimary: nextActive,
+      isSecondary: false,
+      blendRatio: target.blendRatio > 0 ? target.blendRatio : 50,
+    });
   };
 
-  const handleChangeBlendRatio = async (ratio: number): Promise<void> => {
-    if (!primaryFood) {
-      return;
-    }
-    await updateDoc(doc(db, 'pet_foods', primaryFood.id), {
-      blendRatio: ratio,
+  const handleChangeFoodRatio = async (
+    foodId: string,
+    newRatio: number
+  ): Promise<void> => {
+    await updateDoc(doc(db, 'pet_foods', foodId), {
+      blendRatio: newRatio,
     });
   };
 
@@ -442,12 +405,10 @@ export const App: FC = () => {
           <HomePage
             summary={summary}
             profile={profile}
-            primaryFood={primaryFood}
-            secondaryFood={secondaryFood}
             treats={treats}
             todayMeals={todayMeals}
             onGoToFood={() => setActiveTab('food')}
-            onChangeBlendRatio={handleChangeBlendRatio}
+            onChangeFoodRatio={handleChangeFoodRatio}
             onRecordMeal={handleRecordMeal}
             onDeleteMeal={handleDeleteMeal}
           />
@@ -466,8 +427,8 @@ export const App: FC = () => {
           <FoodPage
             foods={foods}
             onAddFood={handleAddFood}
-            onSetPrimary={handleSetPrimaryFood}
-            onToggleSecondary={handleToggleSecondaryFood}
+            onToggleActiveMain={handleToggleActiveMain}
+            onChangeBlendRatio={handleChangeFoodRatio}
             onDeleteFood={handleDeleteFood}
           />
         )}

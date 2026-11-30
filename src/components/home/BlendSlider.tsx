@@ -1,58 +1,57 @@
 import type { FC } from 'react';
 import { SlidersHorizontal } from 'lucide-react';
-import type { PetFood } from '../../types/pet';
+import type { FoodAllocationItem } from '../../types/pet';
 
 interface BlendSliderProps {
-  primaryFood: PetFood | null;
-  secondaryFood: PetFood | null;
-  onChangeBlendRatio: (newPrimaryRatio: number) => Promise<void>;
+  allocations: FoodAllocationItem[];
+  onChangeFoodRatio: (foodId: string, newRatio: number) => Promise<void>;
 }
 
 export const BlendSlider: FC<BlendSliderProps> = ({
-  primaryFood,
-  secondaryFood,
-  onChangeBlendRatio,
+  allocations,
+  onChangeFoodRatio,
 }) => {
-  if (!primaryFood || !secondaryFood) {
+  if (allocations.length < 2) {
     return null;
   }
-
-  const primaryRatio = primaryFood.blendRatio;
-  const secondaryRatio = 100 - primaryRatio;
 
   return (
     <div className="rounded-2xl border border-slate-200 bg-white p-4 shadow-xs">
       <div className="flex items-center justify-between">
         <div className="flex items-center gap-1.5 text-sm font-bold text-slate-800">
           <SlidersHorizontal className="h-4 w-4 text-emerald-600" />
-          <span>2種類のフード混ぜ合わせ割合</span>
+          <span>ブレンド比率の調整（合計100%に自動計算）</span>
         </div>
-        <span className="rounded-md bg-slate-100 px-2 py-0.5 text-xs font-bold text-slate-700">
-          {primaryRatio}% : {secondaryRatio}%
-        </span>
       </div>
 
-      <div className="mt-3">
-        <input
-          type="range"
-          min={10}
-          max={100}
-          step={5}
-          value={primaryRatio}
-          aria-label="メインフードのブレンド割合"
-          onChange={(e) => {
-            void onChangeBlendRatio(Number(e.target.value));
-          }}
-          className="h-3 w-full cursor-pointer appearance-none rounded-lg bg-slate-200 accent-emerald-600"
-        />
-        <div className="mt-1.5 flex justify-between text-xs font-semibold text-slate-600">
-          <span className="max-w-[48%] truncate">
-            メイン: {primaryFood.name}（{primaryRatio}%）
-          </span>
-          <span className="max-w-[48%] truncate text-right">
-            サブ: {secondaryFood.name}（{secondaryRatio}%）
-          </span>
-        </div>
+      <div className="mt-3 space-y-3">
+        {allocations.map(({ food, normalizedPercent }) => (
+          <div key={food.id} className="rounded-xl bg-slate-50 p-3">
+            <div className="flex items-center justify-between gap-2 text-xs font-bold">
+              <span className="truncate text-slate-800">{food.name}</span>
+              <span className="shrink-0 text-emerald-700">
+                比率値: {food.blendRatio}（実質 {normalizedPercent}%）
+              </span>
+            </div>
+            <div className="mt-2 flex items-center gap-3">
+              <input
+                type="range"
+                min={5}
+                max={100}
+                step={5}
+                value={food.blendRatio}
+                aria-label={`${food.name}の比率`}
+                onChange={(e) => {
+                  void onChangeFoodRatio(food.id, Number(e.target.value));
+                }}
+                className="h-3 flex-1 cursor-pointer appearance-none rounded-lg bg-slate-200 accent-emerald-600"
+              />
+              <span className="w-12 text-right text-sm font-extrabold text-slate-900">
+                {normalizedPercent}%
+              </span>
+            </div>
+          </div>
+        ))}
       </div>
     </div>
   );

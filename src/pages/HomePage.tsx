@@ -13,12 +13,10 @@ import type {
 interface HomePageProps {
   summary: FeedingCalculationResult;
   profile: PetProfile;
-  primaryFood: PetFood | null;
-  secondaryFood: PetFood | null;
   treats: PetFood[];
   todayMeals: PetMeal[];
   onGoToFood: () => void;
-  onChangeBlendRatio: (ratio: number) => Promise<void>;
+  onChangeFoodRatio: (foodId: string, newRatio: number) => Promise<void>;
   onRecordMeal: (params: {
     mealType: MealType;
     foodName: string;
@@ -31,12 +29,10 @@ interface HomePageProps {
 export const HomePage: FC<HomePageProps> = ({
   summary,
   profile,
-  primaryFood,
-  secondaryFood,
   treats,
   todayMeals,
   onGoToFood,
-  onChangeBlendRatio,
+  onChangeFoodRatio,
   onRecordMeal,
   onDeleteMeal,
 }) => {
@@ -45,22 +41,17 @@ export const HomePage: FC<HomePageProps> = ({
       <CalorieDashboard
         summary={summary}
         profile={profile}
-        primaryFood={primaryFood}
-        secondaryFood={secondaryFood}
         onGoToFood={onGoToFood}
       />
 
       <BlendSlider
-        primaryFood={primaryFood}
-        secondaryFood={secondaryFood}
-        onChangeBlendRatio={onChangeBlendRatio}
+        allocations={summary.allocations}
+        onChangeFoodRatio={onChangeFoodRatio}
       />
 
       <MealQuickAction
         profile={profile}
         summary={summary}
-        primaryFood={primaryFood}
-        secondaryFood={secondaryFood}
         treats={treats}
         todayMeals={todayMeals}
         onRecordMeal={onRecordMeal}
